@@ -26,7 +26,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -72,7 +74,10 @@ class LauncherViewModel @Inject constructor(
     private val dockSlots = MutableStateFlow(UserSettings.PHONE_DOCK_APPS)
 
     /** All dock keys as stored, including any beyond what this window shows. */
+    @Volatile
     private var storedDock: List<String> = emptyList()
+
+    private var previousState = LauncherUiState()
 
     val uiState: StateFlow<LauncherUiState> = combine(
         settingsRepository.settings,
@@ -91,20 +96,22 @@ class LauncherViewModel @Inject constructor(
             .filter { it.key !in settings.hiddenApps }
             .mapNotNull { byKey[it.key] }
             .take(FREQUENT_COUNT)
+        val prev = previousState
         LauncherUiState(
             settingsLoaded = true,
             appsLoaded = appsLoaded,
             settings = settings,
-            apps = named.filter { it.key !in settings.hiddenApps },
-            favorites = settings.favorites.mapNotNull(byKey::get),
-            dock = dock,
-            frequent = frequent,
-            favoriteKeys = settings.favorites.toSet(),
-            dockKeys = dock.mapTo(mutableSetOf()) { it.key },
+            // Unchanged lists keep their old instances, so pages and app tiles can skip redrawing.
+            apps = named.filter { it.key !in settings.hiddenApps }.orIfEqual(prev.apps),
+            favorites = settings.favorites.mapNotNull(byKey::get).orIfEqual(prev.favorites),
+            dock = dock.orIfEqual(prev.dock),
+            frequent = frequent.orIfEqual(prev.frequent),
+            favoriteKeys = settings.favorites.toSet().orIfEqual(prev.favoriteKeys),
+            dockKeys = dock.mapTo(mutableSetOf()) { it.key }.orIfEqual(prev.dockKeys),
             hiddenKeys = settings.hiddenApps,
-            pages = settings.visiblePages,
-        )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, LauncherUiState())
+            pages = settings.visiblePages.orIfEqual(prev.pages),
+        ).also { previousState = it }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, LauncherUiState())
 
     // ---- AppInteractions ------------------------------------------------------------------------
 
@@ -191,5 +198,7 @@ class LauncherViewModel @Inject constructor(
 
     private companion object {
         const val FREQUENT_COUNT = 8
+
+        fun <T> T.orIfEqual(old: T): T = if (this == old) old else this
     }
 }

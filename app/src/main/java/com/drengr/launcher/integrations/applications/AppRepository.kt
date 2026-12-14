@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -53,7 +54,15 @@ class AppRepository @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val activityInfos = ConcurrentHashMap<String, LauncherActivityInfo>()
-    private val iconCache = LruCache<String, ImageBitmap>(400)
+    /** Icons are drawn at most 52dp; decode a little above that for this screen's density. */
+    private val iconSizePx = (ICON_SIZE_DP * context.resources.displayMetrics.density).roundToInt()
+        .coerceIn(96, 192)
+
+    /** Bounded by bytes, not count, so large icons on dense screens can't grow it unchecked. */
+    private val iconCache = object : LruCache<String, ImageBitmap>(ICON_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
+    private var prewarmJob: Job? = null
 
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
     val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
@@ -118,19 +127,35 @@ class AppRepository @Inject constructor(
         activityInfos.keys.retainAll(infos.keys)
         activityInfos.putAll(infos)
         // Drop cached icons so updated apps show their new icon.
+        prewarmJob?.cancel()
         iconCache.evictAll()
         _apps.value = result.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
         _loaded.value = true
+        prewarmIcons(_apps.value)
     }
 
     fun cachedIcon(key: String): ImageBitmap? = iconCache.get(key)
+
+    /**
+     * Decodes icons in the background, one at a time, so the first scroll through the app list
+     * doesn't decode them while it moves and show blank tiles.
+     */
+    private fun prewarmIcons(apps: List<AppInfo>) {
+        prewarmJob?.cancel()
+        prewarmJob = scope.launch {
+            for (app in apps) {
+                if (iconCache.get(app.key) == null) loadIcon(app.key)
+            }
+        }
+    }
 
     suspend fun loadIcon(key: String): ImageBitmap? {
         iconCache.get(key)?.let { return it }
         val info = activityInfos[key] ?: return null
         return withContext(Dispatchers.IO) {
             runCatching {
-                info.getBadgedIcon(0).toBitmap(ICON_SIZE_PX, ICON_SIZE_PX).asImageBitmap()
+                // prepareToDraw uploads it to the GPU in the background, not in the frame that first shows it.
+                info.getBadgedIcon(0).toBitmap(iconSizePx, iconSizePx).asImageBitmap().also { it.prepareToDraw() }
             }.getOrNull()?.also { iconCache.put(key, it) }
         }
     }
@@ -240,6 +265,7 @@ class AppRepository @Inject constructor(
 
     private companion object {
         const val TAG = "AppRepository"
-        const val ICON_SIZE_PX = 192
+        const val ICON_SIZE_DP = 56
+        const val ICON_CACHE_BYTES = 32 * 1024 * 1024
     }
 }

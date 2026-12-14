@@ -49,7 +49,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -79,18 +79,21 @@ fun AppItem(
     val interactions = LocalAppInteractions.current
     val view = LocalView.current
     val haptics = LocalHapticFeedback.current
-    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // Only read when tapped, so a plain holder: no state write on every scroll frame.
+    val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
     var menuOpen by remember { mutableStateOf(false) }
+    // The menu is built on first long-press, not for every tile, and kept for its close animation.
+    var menuUsed by remember { mutableStateOf(false) }
     var renaming by rememberSaveable(app.key) { mutableStateOf(false) }
 
     val interaction = Modifier
-        .onGloballyPositioned { coordinates = it }
+        .onPlaced { placed[0] = it }
         .clip(DrengrTheme.shapes.medium)
         .combinedClickable(
             onClickLabel = "Open ${app.label}",
             onLongClickLabel = "App actions",
             onClick = {
-                val bounds = coordinates?.takeIf { it.isAttached }?.boundsInWindow()
+                val bounds = placed[0]?.takeIf { it.isAttached }?.boundsInWindow()
                 if (bounds != null) {
                     val rect = Rect(bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt())
                     val options = ActivityOptions.makeClipRevealAnimation(
@@ -103,6 +106,7 @@ fun AppItem(
             },
             onLongClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                menuUsed = true
                 menuOpen = true
             },
         )
@@ -151,12 +155,14 @@ fun AppItem(
                 AppIcon(app, iconSize)
             }
         }
-        AppActionsMenu(
-            app = app,
-            expanded = menuOpen,
-            onDismiss = { menuOpen = false },
-            onRename = { renaming = true },
-        )
+        if (menuUsed) {
+            AppActionsMenu(
+                app = app,
+                expanded = menuOpen,
+                onDismiss = { menuOpen = false },
+                onRename = { renaming = true },
+            )
+        }
         if (renaming) {
             RenameAppDialog(
                 app = app,

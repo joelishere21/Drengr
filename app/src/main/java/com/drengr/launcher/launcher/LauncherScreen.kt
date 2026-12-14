@@ -22,6 +22,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -140,12 +142,14 @@ fun LauncherScreen(
         viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }
 
-    // Persist the settled page so navigation survives restarts.
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { index ->
-            currentPages.getOrNull(index)?.let(viewModel::setLastPage)
-            focusManager.clearFocus()
-        }
+        snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { focusManager.clearFocus() }
+    }
+
+    // Remember the page when the launcher goes to the background, so it survives restarts.
+    // Saving on every swipe instead rewrote settings, and redrew every page, mid-navigation.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        currentPages.getOrNull(pagerState.settledPage)?.let(viewModel::setLastPage)
     }
 
     // Let scrolling wallpapers follow the pager, as other launchers do.

@@ -24,10 +24,16 @@ import com.drengr.launcher.core.domain.Place
 import com.drengr.launcher.core.domain.UserSettings
 import com.drengr.launcher.core.domain.normalizeAppLabel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -106,11 +112,22 @@ class SettingsRepository @Inject constructor(
         val USE_FAHRENHEIT = stringPreferencesKey("use_fahrenheit")
     }
 
-    val settings: Flow<UserSettings> = store.data
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private val decodedSettings: Flow<UserSettings> = store.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { it.toSettings() }
 
-    suspend fun current(): UserSettings = settings.first()
+    /**
+     * Decoded once, off the main thread, and shared by every screen. Decoding (notes, tasks, launch
+     * counts…) per collector on the main thread made every settings write stall the UI.
+     */
+    val settings: Flow<UserSettings> = decodedSettings
+        .distinctUntilChanged()
+        .shareIn(scope, SharingStarted.Eagerly, replay = 1)
+
+    /** Read straight from the store, so it sees a write that just finished. */
+    suspend fun current(): UserSettings = decodedSettings.first()
 
     /**
      * The user's Govee API key, or null. Deliberately not part of [settings], settings exports or
