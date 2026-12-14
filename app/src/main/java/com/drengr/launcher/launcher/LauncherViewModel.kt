@@ -8,13 +8,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.drengr.launcher.core.common.moving
 import com.drengr.launcher.core.datastore.SettingsRepository
+import com.drengr.launcher.core.domain.AppCategories
+import com.drengr.launcher.core.domain.AppCategory
 import com.drengr.launcher.core.domain.AppInfo
 import com.drengr.launcher.core.domain.AppLayout
 import com.drengr.launcher.core.domain.AppShortcut
 import com.drengr.launcher.core.domain.PageId
 import com.drengr.launcher.core.domain.UserSettings
 import com.drengr.launcher.core.domain.normalizeAppLabel
-import com.drengr.launcher.core.domain.withCustomLabels
+import com.drengr.launcher.core.domain.customized
+import com.drengr.launcher.feature.applications.AppCategoryEditor
 import com.drengr.launcher.integrations.applications.AppRepository
 import com.drengr.launcher.integrations.notifications.NotificationRepository
 import com.drengr.launcher.plugins.ActionRegistry
@@ -46,6 +49,10 @@ data class LauncherUiState(
     val favoriteKeys: Set<String> = emptySet(),
     val dockKeys: Set<String> = emptySet(),
     val hiddenKeys: Set<String> = emptySet(),
+    /** The user's categories, or the detected ones until they edit any. */
+    val categories: List<AppCategory> = emptyList(),
+    /** False while the detected categories are in use. */
+    val categoriesCustomized: Boolean = false,
     val pages: List<PageId> = PageId.entries,
 )
 
@@ -57,6 +64,7 @@ class LauncherViewModel @Inject constructor(
     notifications: NotificationRepository,
     val actions: ActionRegistry,
     val noteEditor: NoteEditorController,
+    val categoryEditor: AppCategoryEditor,
 ) : ViewModel(), AppInteractions {
 
     /** [AppInfo.notificationKey]s of apps with notifications, or empty when dots are off. */
@@ -85,7 +93,8 @@ class LauncherViewModel @Inject constructor(
         appRepository.loaded,
         dockSlots,
     ) { settings, apps, appsLoaded, slots ->
-        val named = apps.withCustomLabels(settings.appLabels)
+        val named = apps.customized(settings)
+        val categories = AppCategories.effective(settings.appCategories, apps)
         // Favorites and the dock were pinned on purpose, so they keep showing hidden apps.
         val byKey = named.associateBy { it.key }
         val allDockKeys = settings.dock ?: if (appsLoaded) appRepository.defaultDockKeys(apps) else emptyList()
@@ -109,6 +118,8 @@ class LauncherViewModel @Inject constructor(
             favoriteKeys = settings.favorites.toSet().orIfEqual(prev.favoriteKeys),
             dockKeys = dock.mapTo(mutableSetOf()) { it.key }.orIfEqual(prev.dockKeys),
             hiddenKeys = settings.hiddenApps,
+            categories = categories.orIfEqual(prev.categories),
+            categoriesCustomized = settings.appCategories != null,
             pages = settings.visiblePages.orIfEqual(prev.pages),
         ).also { previousState = it }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, LauncherUiState())
@@ -163,6 +174,11 @@ class LauncherViewModel @Inject constructor(
             else "${app.label} is back in your apps",
         )
     }
+
+    override fun setInCategory(app: AppInfo, categoryId: String, member: Boolean) =
+        categoryEditor.setMember(categoryId, app.key, member)
+
+    override fun createCategory(name: String, app: AppInfo) = categoryEditor.create(name, setOf(app.key))
 
     override fun openAppInfo(app: AppInfo) = appRepository.openAppInfo(app)
 

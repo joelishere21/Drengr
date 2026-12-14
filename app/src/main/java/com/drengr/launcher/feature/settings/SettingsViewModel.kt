@@ -12,7 +12,11 @@ import com.drengr.launcher.core.designsystem.AccentColor
 import androidx.compose.ui.graphics.ImageBitmap
 import com.drengr.launcher.core.domain.AppInfo
 import com.drengr.launcher.core.domain.AppLayout
+import com.drengr.launcher.core.domain.AppCategories
+import com.drengr.launcher.core.domain.AppCategory
+import com.drengr.launcher.core.domain.customized
 import com.drengr.launcher.core.domain.withCustomLabels
+import com.drengr.launcher.feature.applications.AppCategoryEditor
 import com.drengr.launcher.integrations.applications.AppRepository
 import com.drengr.launcher.integrations.govee.GoveeRepository
 import com.drengr.launcher.integrations.notifications.NotificationRepository
@@ -61,6 +65,7 @@ class SettingsViewModel @Inject constructor(
     private val govee: GoveeRepository,
     private val actions: ActionRegistry,
     private val contacts: ContactsRepository,
+    val categoryEditor: AppCategoryEditor,
 ) : ViewModel() {
 
     private val _contactsGranted = MutableStateFlow(contacts.hasPermission())
@@ -109,6 +114,17 @@ class SettingsViewModel @Inject constructor(
     val hiddenApps: StateFlow<List<AppInfo>> =
         combine(appRepository.apps, repository.settings) { apps, s ->
             apps.withCustomLabels(s.appLabels).filter { it.key in s.hiddenApps }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Visible apps with the user's names, for picking category members. */
+    val visibleApps: StateFlow<List<AppInfo>> =
+        combine(appRepository.apps, repository.settings) { apps, s ->
+            apps.customized(s).filter { it.key !in s.hiddenApps }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val categories: StateFlow<List<AppCategory>> =
+        combine(appRepository.apps, repository.settings) { apps, s ->
+            AppCategories.effective(s.appCategories, apps)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Dock apps left to right; the launcher's defaults until the user changes the dock. */

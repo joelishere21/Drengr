@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Dock
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.Shortcut
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarOutline
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.drengr.launcher.core.designsystem.DrengrTheme
 import com.drengr.launcher.core.designsystem.onWallpaper
 import com.drengr.launcher.core.domain.AppInfo
+import com.drengr.launcher.feature.applications.AppCategoriesDialog
 import com.drengr.launcher.launcher.LocalAppInteractions
 import com.drengr.launcher.launcher.LocalAppMembership
 import com.drengr.launcher.launcher.LocalNotificationDots
@@ -85,6 +87,7 @@ fun AppItem(
     // The menu is built on first long-press, not for every tile, and kept for its close animation.
     var menuUsed by remember { mutableStateOf(false) }
     var renaming by rememberSaveable(app.key) { mutableStateOf(false) }
+    var pickingCategories by rememberSaveable(app.key) { mutableStateOf(false) }
 
     val interaction = Modifier
         .onPlaced { placed[0] = it }
@@ -141,9 +144,12 @@ fun AppItem(
                 Column(Modifier.weight(1f)) {
                     Text(app.label, style = DrengrTheme.typography.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        if (app.isWorkProfile) "${app.category.label} · Work" else app.category.label,
+                        listOfNotNull(app.categoryLabel.ifEmpty { null }, "Work".takeIf { app.isWorkProfile })
+                            .joinToString(" · ").ifEmpty { "App" },
                         style = DrengrTheme.typography.caption,
                         color = DrengrTheme.colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -161,6 +167,16 @@ fun AppItem(
                 expanded = menuOpen,
                 onDismiss = { menuOpen = false },
                 onRename = { renaming = true },
+                onCategories = { pickingCategories = true },
+            )
+        }
+        if (pickingCategories) {
+            AppCategoriesDialog(
+                app = app,
+                categories = LocalAppMembership.current.categories,
+                onSetMember = { id, member -> interactions.setInCategory(app, id, member) },
+                onCreate = { interactions.createCategory(it, app) },
+                onDismiss = { pickingCategories = false },
             )
         }
         if (renaming) {
@@ -214,7 +230,13 @@ private fun NotificationDot(iconSize: Dp, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun AppActionsMenu(app: AppInfo, expanded: Boolean, onDismiss: () -> Unit, onRename: () -> Unit) {
+private fun AppActionsMenu(
+    app: AppInfo,
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onRename: () -> Unit,
+    onCategories: () -> Unit,
+) {
     val interactions = LocalAppInteractions.current
     val membership = LocalAppMembership.current
     val shortcuts = remember(expanded, app.key) {
@@ -283,6 +305,14 @@ private fun AppActionsMenu(app: AppInfo, expanded: Boolean, onDismiss: () -> Uni
             onClick = {
                 onDismiss()
                 onRename()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text("Categories") },
+            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Label, null) },
+            onClick = {
+                onDismiss()
+                onCategories()
             },
         )
         val isHidden = app.key in membership.hidden

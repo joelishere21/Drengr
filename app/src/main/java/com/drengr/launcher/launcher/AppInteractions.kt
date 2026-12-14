@@ -6,6 +6,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
+import com.drengr.launcher.core.domain.AppCategory
 import com.drengr.launcher.core.domain.AppInfo
 import com.drengr.launcher.core.domain.AppShortcut
 
@@ -22,6 +23,9 @@ interface AppInteractions {
     /** null restores the app's own name. */
     fun rename(app: AppInfo, label: String?)
     fun setHidden(app: AppInfo, hidden: Boolean)
+    fun setInCategory(app: AppInfo, categoryId: String, member: Boolean)
+    /** Creates a category named [name] holding [app]. */
+    fun createCategory(name: String, app: AppInfo)
     fun openAppInfo(app: AppInfo)
     fun uninstall(app: AppInfo)
     fun shortcuts(app: AppInfo): List<AppShortcut>
@@ -39,6 +43,8 @@ data class AppMembership(
     /** Dock keys left to right, for move-left/right availability. */
     val dockOrder: List<String> = emptyList(),
     val hidden: Set<String> = emptySet(),
+    /** The user's categories, for the app menu's category picker. */
+    val categories: List<AppCategory> = emptyList(),
 )
 
 val LocalAppMembership = compositionLocalOf { AppMembership() }

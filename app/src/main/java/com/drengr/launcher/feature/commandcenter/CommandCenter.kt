@@ -68,7 +68,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 import java.util.UUID
 import com.drengr.launcher.core.domain.searchKeywords
-import com.drengr.launcher.core.domain.withCustomLabels
+import com.drengr.launcher.core.domain.customized
 import com.drengr.launcher.core.datastore.SettingsRepository
 import com.drengr.launcher.core.designsystem.IconBadge
 import com.drengr.launcher.core.designsystem.Pill
@@ -189,7 +189,7 @@ class CommandCenterViewModel @Inject constructor(
 
     private fun build(q: String, installed: List<AppInfo>, settings: UserSettings): List<CommandSection> {
         val actions = registry.available(context)
-        val apps = installed.withCustomLabels(settings.appLabels)
+        val apps = installed.customized(settings)
         if (q.isEmpty()) {
             // Hidden apps are never suggested, only found by searching.
             val appsByKey = apps.filter { it.key !in settings.hiddenApps }.associateBy { it.key }
@@ -377,7 +377,7 @@ private fun CommandRow(item: CommandItem, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             val (title, subtitle) = when (item) {
-                is CommandItem.App -> item.app.label to item.app.category.label
+                is CommandItem.App -> item.app.label to item.app.categoryLabel.ifEmpty { "App" }
                 is CommandItem.Action -> item.action.label to item.action.description
                 is CommandItem.WebSearch -> "Search the web for “${item.query}”" to "Opens your browser"
                 is CommandItem.NoteResult -> item.note.title to item.note.preview.ifEmpty { "Note" }

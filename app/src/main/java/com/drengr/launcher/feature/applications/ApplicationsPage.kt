@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,12 +61,13 @@ fun ApplicationsPage(
     state: LauncherUiState,
     isCurrent: Boolean,
     onLayoutChange: (AppLayout) -> Unit,
+    categoryEditor: AppCategoryEditor,
 ) {
     val interactions = LocalAppInteractions.current
     val focusManager = LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf("") }
-    var categoryName by rememberSaveable { mutableStateOf<String?>(null) }
-    val category = AppCategory.entries.firstOrNull { it.name == categoryName }
+    var categoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var managingCategories by rememberSaveable { mutableStateOf(false) }
     val layout = state.settings.appLayout
     val windowLayout = LocalLauncherLayout.current
     val gridState = rememberLazyGridState()
@@ -77,11 +80,14 @@ fun ApplicationsPage(
         }
     }
 
-    val presentCategories = remember(state.apps) {
-        state.apps.map { it.category }.toSet().let { present -> AppCategory.entries.filter { it in present } }
+    // Chips for categories with at least one app in the list; a deleted or emptied one deselects itself.
+    val presentCategories = remember(state.apps, state.categories) {
+        val keys = state.apps.mapTo(HashSet()) { it.key }
+        state.categories.filter { c -> c.apps.any { it in keys } }
     }
+    val category = presentCategories.firstOrNull { it.id == categoryId }
     val results: List<AppInfo> = remember(state.apps, query, category) {
-        val pool = if (category == null) state.apps else state.apps.filter { it.category == category }
+        val pool = if (category == null) state.apps else state.apps.filter { it.key in category.apps }
         if (query.isBlank()) {
             pool
         } else {
@@ -90,7 +96,7 @@ fun ApplicationsPage(
                 .map { it.second }
         }
     }
-    LaunchedEffect(query, category) { gridState.scrollToItem(0) }
+    LaunchedEffect(query, category?.id) { gridState.scrollToItem(0) }
 
     val browsing = query.isBlank() && category == null
     val itemStyle = if (layout == AppLayout.Grid) AppItemStyle.Grid else AppItemStyle.List
@@ -132,7 +138,8 @@ fun ApplicationsPage(
         CategoryChips(
             categories = presentCategories,
             selected = category,
-            onSelect = { categoryName = it?.name },
+            onSelect = { categoryId = it?.id },
+            onEdit = { managingCategories = true },
         )
         Spacer(Modifier.height(6.dp))
 
@@ -169,7 +176,7 @@ fun ApplicationsPage(
                         SectionHeader(
                             when {
                                 query.isNotBlank() -> "${results.size} results"
-                                category != null -> category.label
+                                category != null -> category.name
                                 else -> "All apps"
                             },
                             Modifier.padding(top = 10.dp),
@@ -183,6 +190,17 @@ fun ApplicationsPage(
             }
         }
     }
+
+    if (managingCategories) {
+        CategoryManagerDialog(
+            categories = state.categories,
+            customized = state.categoriesCustomized,
+            apps = state.apps,
+            editor = categoryEditor,
+            loadIcon = interactions::loadIcon,
+            onDismiss = { managingCategories = false },
+        )
+    }
 }
 
 @Composable
@@ -190,11 +208,27 @@ private fun CategoryChips(
     categories: List<AppCategory>,
     selected: AppCategory?,
     onSelect: (AppCategory?) -> Unit,
+    onEdit: () -> Unit,
 ) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Chip("All", selected == null) { onSelect(null) } }
-        items(categories, key = { it.name }) { c ->
-            Chip(c.label, selected == c) { onSelect(if (selected == c) null else c) }
+        items(categories, key = { it.id }) { c ->
+            Chip(c.name, selected?.id == c.id) { onSelect(if (selected?.id == c.id) null else c) }
+        }
+        item(key = "edit") {
+            Box(
+                Modifier
+                    .clip(DrengrTheme.shapes.pill)
+                    .clickable(onClickLabel = "Edit categories", onClick = onEdit)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.Edit,
+                    contentDescription = "Edit categories",
+                    tint = DrengrTheme.colors.textSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

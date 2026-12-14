@@ -178,6 +178,7 @@ fun LauncherScreen(
             dock = state.dockKeys,
             dockOrder = state.dock.map { it.key },
             hidden = state.hiddenKeys,
+            categories = state.categories,
         ),
         LocalNotificationDots provides notificationDots,
     ) {
@@ -201,6 +202,7 @@ fun LauncherScreen(
                             state = state,
                             isCurrent = isCurrent,
                             onLayoutChange = viewModel::setAppLayout,
+                            categoryEditor = viewModel.categoryEditor,
                         )
                         PageId.Productivity -> ProductivityPage(state.settings, navigator)
                         PageId.System -> SystemPage(navigator)

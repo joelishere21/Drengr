@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.drengr.launcher.core.designsystem.AccentColor
+import com.drengr.launcher.core.domain.AppCategory
 import com.drengr.launcher.core.domain.AppLayout
 import com.drengr.launcher.core.domain.Note
 import com.drengr.launcher.core.domain.Notes
@@ -23,6 +24,7 @@ import com.drengr.launcher.core.domain.PageId
 import com.drengr.launcher.core.domain.Place
 import com.drengr.launcher.core.domain.UserSettings
 import com.drengr.launcher.core.domain.normalizeAppLabel
+import com.drengr.launcher.core.domain.normalizeCategoryName
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +94,8 @@ class SettingsRepository @Inject constructor(
         val LAUNCH_COUNTS = stringPreferencesKey("launch_counts")
         val HIDDEN_APPS = stringPreferencesKey("hidden_apps")
         val APP_LABELS = stringPreferencesKey("app_labels")
+        /** JSON; absent until the user edits categories. */
+        val APP_CATEGORIES = stringPreferencesKey("app_categories")
         /** Legacy single note; read only until notes are first saved. */
         val QUICK_NOTE = stringPreferencesKey("quick_note")
         val NOTES = stringPreferencesKey("notes")
@@ -220,6 +224,19 @@ class SettingsRepository @Inject constructor(
         p[Keys.APP_LABELS] = labels.encodeLabels()
     }
 
+    /**
+     * Applies [change] to the app categories atomically. [detected] is the starting point the
+     * first time, when the user has never edited categories.
+     */
+    suspend fun editAppCategories(detected: List<AppCategory>, change: (List<AppCategory>) -> List<AppCategory>) =
+        store.edit { p ->
+            val current = p[Keys.APP_CATEGORIES]?.let(::decodeCategories) ?: detected
+            p[Keys.APP_CATEGORIES] = encodeCategories(change(current))
+        }
+
+    /** Forgets the user's categories; detected ones are used again. */
+    suspend fun resetAppCategories() = store.edit { it.remove(Keys.APP_CATEGORIES) }
+
     /** Saves note [id] with [text] (blank deletes it), as the most recently edited note. */
     suspend fun saveNote(id: String, text: String, now: Long = System.currentTimeMillis()) =
         editNotes { Notes.save(it, id, text, now) }
@@ -304,6 +321,7 @@ class SettingsRepository @Inject constructor(
             put("searchNotesAndTasks", s.searchNotesAndTasks)
             put("hiddenApps", JSONArray(s.hiddenApps.toList()))
             put("appLabels", JSONObject(s.appLabels))
+            s.appCategories?.let { put("appCategories", JSONArray(encodeCategories(it))) }
             put("wallpaperDim", s.wallpaperDim)
             put("weatherEnabled", s.weatherEnabled)
             s.weatherPlace?.let { put("weatherPlace", it.encode()) }
@@ -360,6 +378,9 @@ class SettingsRepository @Inject constructor(
                     .filterValues { it.isNotEmpty() }
                     .encodeLabels()
             }
+            o.optJSONArray("appCategories")?.let {
+                p[Keys.APP_CATEGORIES] = encodeCategories(decodeCategories(it.toString()))
+            }
             if (o.has("weatherEnabled")) p[Keys.WEATHER_ENABLED] = o.getBoolean("weatherEnabled")
             o.optString("weatherPlace").takeIf { it.decodePlace() != null }?.let { p[Keys.WEATHER_PLACE] = it }
             if (o.has("useFahrenheit")) p[Keys.USE_FAHRENHEIT] = o.getBoolean("useFahrenheit").toString()
@@ -382,6 +403,7 @@ class SettingsRepository @Inject constructor(
         launchCounts = this[Keys.LAUNCH_COUNTS].decodeCounts(),
         hiddenApps = this[Keys.HIDDEN_APPS].decodeList().toSet(),
         appLabels = this[Keys.APP_LABELS].decodeLabels(),
+        appCategories = this[Keys.APP_CATEGORIES]?.let(::decodeCategories),
         notes = notes(),
         tasks = decodeTasks(this[Keys.TASKS]),
         searchContacts = this[Keys.SEARCH_CONTACTS] ?: false,
@@ -495,6 +517,19 @@ internal fun decodeTasks(json: String?): List<TaskItem> = decodeObjects(json) { 
     val title = Tasks.clean(o.optString("title")).ifEmpty { return@decodeObjects null }
     TaskItem(id, title, o.optBoolean("done"), o.optLong("createdAt"), if (o.has("doneAt")) o.optLong("doneAt") else null)
 }.distinctBy { it.id }
+
+internal fun encodeCategories(categories: List<AppCategory>): String = JSONArray().apply {
+    categories.forEach { c ->
+        put(JSONObject().put("id", c.id).put("name", c.name).put("apps", JSONArray(c.apps.toList())))
+    }
+}.toString()
+
+internal fun decodeCategories(json: String?): List<AppCategory> = decodeObjects(json) { o ->
+    val id = o.optString("id").ifEmpty { return@decodeObjects null }
+    val name = normalizeCategoryName(o.optString("name")).ifEmpty { return@decodeObjects null }
+    val apps = o.optJSONArray("apps")?.strings().orEmpty().filter { it.isNotBlank() }.toCollection(LinkedHashSet())
+    AppCategory(id, name, apps)
+}.distinctBy { it.id }.distinctBy { it.name.lowercase() }
 
 private fun <T> decodeObjects(json: String?, read: (JSONObject) -> T?): List<T> {
     if (json.isNullOrBlank()) return emptyList()

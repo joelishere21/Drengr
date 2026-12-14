@@ -73,7 +73,7 @@ import com.drengr.launcher.core.designsystem.PageHeader
 import com.drengr.launcher.core.designsystem.DrengrCard
 import com.drengr.launcher.core.designsystem.DrengrTheme
 import com.drengr.launcher.core.designsystem.SectionHeader
-import com.drengr.launcher.core.domain.AppCategory
+import com.drengr.launcher.core.domain.DetectedCategory
 import com.drengr.launcher.integrations.media.AudioController
 import com.drengr.launcher.integrations.media.PlaybackHistoryRepository
 import com.drengr.launcher.integrations.media.PlayedItem
@@ -148,7 +148,7 @@ fun MediaPage(
     val playing by viewModel.nowPlaying.collectAsStateWithLifecycle()
     val colors = DrengrTheme.colors
     val podcastApps = state.apps.filter { PodcastApps.isPodcastApp(it.packageName, it.label) }
-    val mediaApps = state.apps.filter { it.category == AppCategory.Media && it !in podcastApps }
+    val mediaApps = state.apps.filter { it.detectedCategory == DetectedCategory.Media && it !in podcastApps }
     val recentlyPlayed by viewModel.recentlyPlayed.collectAsStateWithLifecycle()
 
     LifecycleResumeEffect(Unit) {

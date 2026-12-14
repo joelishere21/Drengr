@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,7 @@ import com.drengr.launcher.core.domain.AppInfo
 import com.drengr.launcher.core.domain.AppLayout
 import com.drengr.launcher.core.domain.PageId
 import com.drengr.launcher.core.domain.Place
+import com.drengr.launcher.feature.applications.CategoryManagerDialog
 import com.drengr.launcher.core.domain.UserSettings
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -84,6 +86,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, settings: UserSettings, onBack:
     val isDefaultHome by viewModel.isDefaultHome.collectAsStateWithLifecycle()
     val hiddenApps by viewModel.hiddenApps.collectAsStateWithLifecycle()
     val dockApps by viewModel.dockApps.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
+    var managingCategories by rememberSaveable { mutableStateOf(false) }
     val goveeConnected by viewModel.goveeConnected.collectAsStateWithLifecycle()
     val notificationAccess by viewModel.notificationAccess.collectAsStateWithLifecycle()
     val contactsGranted by viewModel.contactsGranted.collectAsStateWithLifecycle()
@@ -339,6 +343,20 @@ fun SettingsScreen(viewModel: SettingsViewModel, settings: UserSettings, onBack:
                 }
             }
 
+            item { SectionHeader("App categories", Modifier.padding(top = 8.dp)) }
+            item {
+                DrengrCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 16.dp)) {
+                    ClickRow(
+                        "Manage categories",
+                        when {
+                            categories.isEmpty() -> "No categories. Add your own to filter the app list."
+                            settings.appCategories == null -> "Detected automatically · tap to customize"
+                            else -> categories.joinToString(", ") { it.name }
+                        },
+                    ) { managingCategories = true }
+                }
+            }
+
             item { SectionHeader("Hidden apps", Modifier.padding(top = 8.dp)) }
             item {
                 DrengrCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 16.dp)) {
@@ -390,6 +408,18 @@ fun SettingsScreen(viewModel: SettingsViewModel, settings: UserSettings, onBack:
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
+    }
+
+    if (managingCategories) {
+        val apps by viewModel.visibleApps.collectAsStateWithLifecycle()
+        CategoryManagerDialog(
+            categories = categories,
+            customized = settings.appCategories != null,
+            apps = apps,
+            editor = viewModel.categoryEditor,
+            loadIcon = viewModel::appIcon,
+            onDismiss = { managingCategories = false },
+        )
     }
 }
 

@@ -22,9 +22,9 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
-import com.drengr.launcher.core.domain.AppCategory
 import com.drengr.launcher.core.domain.AppInfo
 import com.drengr.launcher.core.domain.AppShortcut
+import com.drengr.launcher.core.domain.DetectedCategory
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -119,7 +119,7 @@ class AppRepository @Inject constructor(
                     packageName = info.componentName.packageName,
                     componentName = info.componentName,
                     user = user,
-                    category = categorize(info.applicationInfo),
+                    detectedCategory = categorize(info.applicationInfo),
                     isWorkProfile = user != mainUser,
                 )
             }
@@ -235,31 +235,31 @@ class AppRepository @Inject constructor(
         }.distinct()
     }
 
-    private fun categorize(info: ApplicationInfo): AppCategory {
+    private fun categorize(info: ApplicationInfo): DetectedCategory {
         val pkg = info.packageName.lowercase()
         fun pkgHas(vararg words: String) = words.any { pkg.contains(it) }
-        if (info.category == ApplicationInfo.CATEGORY_GAME) return AppCategory.Games
+        if (info.category == ApplicationInfo.CATEGORY_GAME) return DetectedCategory.Games
         @Suppress("DEPRECATION")
-        if (info.flags and ApplicationInfo.FLAG_IS_GAME != 0) return AppCategory.Games
+        if (info.flags and ApplicationInfo.FLAG_IS_GAME != 0) return DetectedCategory.Games
         return when {
-            pkgHas("camera", "gallery", "photo", "lightroom", "snapseed") -> AppCategory.Photography
-            info.category == ApplicationInfo.CATEGORY_IMAGE -> AppCategory.Photography
+            pkgHas("camera", "gallery", "photo", "lightroom", "snapseed") -> DetectedCategory.Photography
+            info.category == ApplicationInfo.CATEGORY_IMAGE -> DetectedCategory.Photography
             pkgHas("bank", "wallet", "finance", "paypal", "venmo", "cashapp", "invest", "crypto", "money") ->
-                AppCategory.Finance
+                DetectedCategory.Finance
             pkgHas("termux", "github", "gitlab", "jetbrains", "vscode", "ssh", "devtools", "terminal", "code") ->
-                AppCategory.Development
-            info.category == ApplicationInfo.CATEGORY_SOCIAL -> AppCategory.Communication
+                DetectedCategory.Development
+            info.category == ApplicationInfo.CATEGORY_SOCIAL -> DetectedCategory.Communication
             pkgHas("messag", "mail", "dialer", "phone", "contacts", "telegram", "whatsapp", "signal",
-                "discord", "slack", "teams", "sms", "chat", "outlook") -> AppCategory.Communication
+                "discord", "slack", "teams", "sms", "chat", "outlook") -> DetectedCategory.Communication
             info.category == ApplicationInfo.CATEGORY_AUDIO ||
-                info.category == ApplicationInfo.CATEGORY_VIDEO -> AppCategory.Media
+                info.category == ApplicationInfo.CATEGORY_VIDEO -> DetectedCategory.Media
             pkgHas("music", "spotify", "podcast", "youtube", "netflix", "video", "player", "radio", "audible") ->
-                AppCategory.Media
+                DetectedCategory.Media
             info.category == ApplicationInfo.CATEGORY_PRODUCTIVITY ||
-                info.category == ApplicationInfo.CATEGORY_NEWS -> AppCategory.Productivity
+                info.category == ApplicationInfo.CATEGORY_NEWS -> DetectedCategory.Productivity
             pkgHas("calendar", "docs", "notes", "office", "keep", "todo", "task", "drive", "notion", "obsidian") ->
-                AppCategory.Productivity
-            else -> AppCategory.Utilities
+                DetectedCategory.Productivity
+            else -> DetectedCategory.Utilities
         }
     }
 

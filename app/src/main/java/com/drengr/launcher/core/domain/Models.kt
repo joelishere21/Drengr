@@ -16,17 +16,6 @@ enum class PageId(val title: String) {
 
 enum class AppLayout { Grid, List }
 
-enum class AppCategory(val label: String) {
-    Communication("Communication"),
-    Productivity("Productivity"),
-    Finance("Finance"),
-    Media("Media"),
-    Photography("Photography"),
-    Development("Development"),
-    Utilities("Utilities"),
-    Games("Games"),
-}
-
 /** A launchable activity. [key] is stable across launches and unique across user profiles. */
 @Immutable
 data class AppInfo(
@@ -35,10 +24,13 @@ data class AppInfo(
     val packageName: String,
     val componentName: ComponentName,
     val user: UserHandle,
-    val category: AppCategory,
+    /** Drengr's guess; the user's categories decide what the app is filed under. */
+    val detectedCategory: DetectedCategory,
     val isWorkProfile: Boolean,
     /** The app's own name; [label] differs when the user renamed it. */
     val originalLabel: String = label,
+    /** Names of the user's categories holding this app ("Games, Media"), or empty. */
+    val categoryLabel: String = "",
 ) {
     val isRenamed: Boolean get() = label != originalLabel
 
@@ -76,6 +68,8 @@ data class UserSettings(
     val hiddenApps: Set<String> = emptySet(),
     /** User-chosen names by app key. */
     val appLabels: Map<String, String> = emptyMap(),
+    /** null until the user edits categories; detected ones are used until then. See [AppCategories.effective]. */
+    val appCategories: List<AppCategory>? = null,
     /** Most recently edited first. The old single quick note becomes the first note. */
     val notes: List<Note> = emptyList(),
     /** In storage order; see [Tasks.ordered] for display order. */
