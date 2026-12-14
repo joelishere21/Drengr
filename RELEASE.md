@@ -25,6 +25,10 @@ keyAlias=drengr-upload
 keyPassword=<key password>
 ```
 
+keytool's default keystore type (PKCS12) uses the store password for the key as well, so you can
+leave `keyPassword` empty. If any other value is missing, or `storeFile` doesn't exist, the build
+stops and says which.
+
 On CI, set `DRENGR_UPLOAD_STORE_FILE`, `DRENGR_UPLOAD_STORE_PASSWORD`, `DRENGR_UPLOAD_KEY_ALIAS` and
 `DRENGR_UPLOAD_KEY_PASSWORD` instead. Without the key, release builds are produced unsigned.
 
@@ -32,11 +36,10 @@ On CI, set `DRENGR_UPLOAD_STORE_FILE`, `DRENGR_UPLOAD_STORE_PASSWORD`, `DRENGR_U
 
 1. Bump `versionCode` (Play needs a higher one for every upload) and `versionName` in
    `app/build.gradle.kts`.
-2. Build and test:
+2. Build and test. Gradle 8.11 needs JDK 17–23. `mise.toml` pins JDK 21 for this folder; without
+   mise, point `JAVA_HOME` at a JDK 21 first.
 
 ```bash
-export JAVA_HOME=~/.local/share/mise/installs/java/temurin-21.0.13+9.0.LTS
-export ANDROID_HOME=~/Android/Sdk
 ./gradlew testDebugUnitTest lintDebug bundleRelease
 # → app/build/outputs/bundle/release/app-release.aab (upload this to Play)
 ```

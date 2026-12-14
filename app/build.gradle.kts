@@ -13,18 +13,30 @@ plugins {
  * git-ignored keystore.properties at the project root, or from DRENGR_UPLOAD_* environment
  * variables on CI. Without either, release builds are produced unsigned. See RELEASE.md.
  */
+val keystoreFile = rootProject.file("keystore.properties")
 val uploadKey: Map<String, String?> = run {
     val props = Properties()
-    rootProject.file("keystore.properties").takeIf { it.isFile }?.inputStream()?.use(props::load)
-    fun value(name: String, env: String): String? = props.getProperty(name) ?: System.getenv(env)
+    keystoreFile.takeIf { it.isFile }?.inputStream()?.use(props::load)
+    fun value(name: String, env: String): String? =
+        (props.getProperty(name) ?: System.getenv(env))?.trim()?.takeIf { it.isNotEmpty() }
+    val storePassword = value("storePassword", "DRENGR_UPLOAD_STORE_PASSWORD")
     mapOf(
         "storeFile" to value("storeFile", "DRENGR_UPLOAD_STORE_FILE"),
-        "storePassword" to value("storePassword", "DRENGR_UPLOAD_STORE_PASSWORD"),
+        "storePassword" to storePassword,
         "keyAlias" to value("keyAlias", "DRENGR_UPLOAD_KEY_ALIAS"),
-        "keyPassword" to value("keyPassword", "DRENGR_UPLOAD_KEY_PASSWORD"),
+        // keytool's default (PKCS12) keystores use the store password for the key too.
+        "keyPassword" to (value("keyPassword", "DRENGR_UPLOAD_KEY_PASSWORD") ?: storePassword),
     )
 }
-val hasUploadKey = uploadKey.values.all { !it.isNullOrBlank() }
+val hasUploadKey = uploadKey.values.all { it != null }
+// A half-filled keystore.properties would otherwise give an unsigned APK without saying why.
+if (keystoreFile.isFile && !hasUploadKey) {
+    val missing = uploadKey.filterValues { it == null }.keys.joinToString()
+    throw GradleException("keystore.properties is missing: $missing. See RELEASE.md.")
+}
+if (hasUploadKey && !rootProject.file(uploadKey.getValue("storeFile")!!).isFile) {
+    throw GradleException("Upload keystore not found: ${uploadKey["storeFile"]}. Check storeFile in keystore.properties.")
+}
 
 android {
     namespace = "com.drengr.launcher"
@@ -36,7 +48,7 @@ android {
         targetSdk = 35
         // Play needs a higher versionCode for every upload: bump both before each release.
         versionCode = 1
-        versionName = "0.1.0-alpha"
+        versionName = "0.2.0-beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
