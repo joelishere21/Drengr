@@ -20,9 +20,10 @@ A drengr is an Old Norse word used in Viking-Age Scandinavia to describe a man o
 Not done yet (later milestones): Android widget hosting.
 
 **Tablets and landscape:** layouts follow the window size (so split screen and DeX work too). Phones in
-portrait look as before. Landscape-shaped windows split Home into two columns: clock, weather, alarm and
-favorites on the left, agenda, tasks and note on the right (on a phone in landscape the right column scrolls
-and holds the favorites). A tablet in portrait keeps one wide column. The app grid adds columns as the screen
+portrait look as before, and they stay in portrait when turned sideways (Settings too); tablets and unfolded
+foldables rotate. Landscape-shaped windows split Home into two columns: clock, weather, alarm and favorites on
+the left, agenda, tasks and note on the right (short windows scroll the right column, which then holds the
+favorites). A tablet in portrait keeps one wide column. The app grid adds columns as the screen
 gets wider, keeping icons about phone-sized; list view shows rows side by side. On tablets the dock is a
 centered bar with room for 6 apps (phones show the first 4). The other pages put their sections side by
 side (Productivity: week | note and actions; Media: player | output and apps), System and Smart home lay

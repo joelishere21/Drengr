@@ -10,6 +10,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.drengr.launcher.core.common.applyOrientationPolicy
 import com.drengr.launcher.core.designsystem.DrengrTheme
 import com.drengr.launcher.core.designsystem.LocalLauncherLayout
 import com.drengr.launcher.core.designsystem.rememberLauncherLayout
@@ -25,6 +26,7 @@ class SettingsActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        applyOrientationPolicy()
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             DrengrTheme(accent = settings.accent) {

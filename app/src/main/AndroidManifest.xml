@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Normal (install-time) permissions only. Sensitive access is requested per feature later. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -54,6 +55,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Drengr">
 
+        <!-- Phones stay in portrait; applyOrientationPolicy() lets tablets rotate. -->
         <activity
             android:name=".launcher.LauncherActivity"
             android:exported="true"
@@ -62,6 +64,8 @@
             android:stateNotNeeded="true"
             android:excludeFromRecents="true"
             android:resizeableActivity="true"
+            android:screenOrientation="portrait"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density"
             android:windowSoftInputMode="adjustResize|stateAlwaysHidden"
             android:theme="@style/Theme.Drengr.Launcher">
@@ -78,6 +82,8 @@
             android:name=".feature.settings.SettingsActivity"
             android:exported="false"
             android:label="@string/settings_title"
+            android:screenOrientation="portrait"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity"
             android:taskAffinity="com.drengr.launcher.settings"
             android:windowSoftInputMode="adjustResize" />
 
