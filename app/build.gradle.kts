@@ -47,8 +47,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Play needs a higher versionCode for every upload: bump both before each release.
-        versionCode = 2
-        versionName = "0.3.0-beta"
+        versionCode = 3
+        versionName = "0.3.1-beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
