@@ -17,6 +17,8 @@ interface AppInteractions {
     suspend fun loadIcon(app: AppInfo): ImageBitmap?
     fun launch(app: AppInfo, sourceBounds: Rect? = null, options: Bundle? = null)
     fun toggleFavorite(app: AppInfo)
+    /** [keys] are favorites in their new order; favorites not listed keep their places. */
+    fun reorderFavorites(keys: List<String>)
     fun toggleDock(app: AppInfo)
     /** Moves a dock app left (negative) or right (positive). */
     fun moveInDock(app: AppInfo, delta: Int)

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -55,6 +56,8 @@ import com.drengr.launcher.launcher.LauncherUiState
 import com.drengr.launcher.launcher.LocalAppInteractions
 import com.drengr.launcher.launcher.components.AppItem
 import com.drengr.launcher.launcher.components.AppItemStyle
+import com.drengr.launcher.launcher.components.ReorderSlot
+import com.drengr.launcher.launcher.components.rememberAppReorderState
 
 @Composable
 fun ApplicationsPage(
@@ -71,6 +74,12 @@ fun ApplicationsPage(
     val layout = state.settings.appLayout
     val windowLayout = LocalLauncherLayout.current
     val gridState = rememberLazyGridState()
+
+    val favorites = rememberAppReorderState(state.favorites) { keys ->
+        // Stay put: the grid would otherwise follow its first visible tile to that tile's new place.
+        gridState.requestScrollToItem(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+        interactions.reorderFavorites(keys)
+    }
 
     // Leaving the page clears the search so it's fresh next time.
     LaunchedEffect(isCurrent) {
@@ -163,7 +172,9 @@ fun ApplicationsPage(
                 }
                 if (browsing && state.favorites.isNotEmpty()) {
                     item(span = fullSpan, key = "h_fav") { SectionHeader("Favorites", Modifier.padding(top = 10.dp)) }
-                    items(state.favorites, key = { "fav_" + it.key }) { AppItem(it, style = itemStyle) }
+                    itemsIndexed(favorites.items, key = { _, app -> "fav_" + app.key }) { index, app ->
+                        AppItem(app, style = itemStyle, slot = ReorderSlot(favorites, index, columns, favorites.items.size))
+                    }
                 }
                 if (browsing && state.frequent.isNotEmpty()) {
                     item(span = fullSpan, key = "h_freq") { SectionHeader("Frequently used", Modifier.padding(top = 10.dp)) }

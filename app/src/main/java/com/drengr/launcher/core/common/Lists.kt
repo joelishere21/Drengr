@@ -9,6 +9,15 @@ fun <T> List<T>.moving(item: T, delta: Int): List<T> {
     return toMutableList().apply { add(to, removeAt(from)) }
 }
 
+/** Rearranges the items that are in [order] to follow it. Other items keep their exact places. */
+fun <T> List<T>.withOrder(order: List<T>): List<T> {
+    val present = toSet()
+    val next = order.distinct().filter { it in present }
+    val listed = next.toSet()
+    val iterator = next.iterator()
+    return map { if (it in listed && iterator.hasNext()) iterator.next() else it }
+}
+
 /**
  * Sorts by position in [order] (matched by [id]); items missing from [order] keep their
  * relative order after the listed ones.

@@ -6,6 +6,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,19 +42,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,7 +76,12 @@ import com.drengr.launcher.launcher.LocalNotificationDots
 
 enum class AppItemStyle { Grid, List, IconOnly }
 
-/** An app tile: tap to launch (with a reveal animation), long-press for actions. */
+private const val DRAGGED_SCALE = 1.1f
+
+/**
+ * An app tile: tap to launch (with a reveal animation), long-press for actions. With [slot], holding
+ * and dragging moves it within its grid; the actions then open on release if it wasn't dragged.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppItem(
@@ -77,6 +89,7 @@ fun AppItem(
     modifier: Modifier = Modifier,
     style: AppItemStyle = AppItemStyle.Grid,
     iconSize: Dp = 52.dp,
+    slot: ReorderSlot? = null,
 ) {
     val interactions = LocalAppInteractions.current
     val view = LocalView.current
@@ -89,12 +102,17 @@ fun AppItem(
     var renaming by rememberSaveable(app.key) { mutableStateOf(false) }
     var pickingCategories by rememberSaveable(app.key) { mutableStateOf(false) }
 
+    val openMenu = {
+        menuUsed = true
+        menuOpen = true
+    }
+
     val interaction = Modifier
         .onPlaced { placed[0] = it }
         .clip(DrengrTheme.shapes.medium)
         .combinedClickable(
             onClickLabel = "Open ${app.label}",
-            onLongClickLabel = "App actions",
+            onLongClickLabel = if (slot == null) "App actions" else null,
             onClick = {
                 val bounds = placed[0]?.takeIf { it.isAttached }?.boundsInWindow()
                 if (bounds != null) {
@@ -107,14 +125,17 @@ fun AppItem(
                     interactions.launch(app)
                 }
             },
-            onLongClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                menuUsed = true
-                menuOpen = true
+            onLongClick = if (slot != null) null else {
+                {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    openMenu()
+                }
             },
         )
+        // Inside the clickable, so a finished drag uses up the release and doesn't launch the app.
+        .then(if (slot != null) Modifier.reorderGesture(slot, app.key, openMenu) else Modifier)
 
-    Box(modifier) {
+    Box(if (slot != null) modifier.reorderPlacement(slot) else modifier) {
         when (style) {
             AppItemStyle.Grid -> Column(
                 modifier = interaction
@@ -187,6 +208,51 @@ fun AppItem(
             )
         }
     }
+}
+
+/** Hold and drag to move the tile; hold and release opens the menu. TalkBack gets both as actions. */
+@Composable
+private fun Modifier.reorderGesture(slot: ReorderSlot, appKey: String, openMenu: () -> Unit): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val state = slot.state
+    val currentSlot by rememberUpdatedState(slot)
+    val scale = if (state.isDragged(slot)) DRAGGED_SCALE else 1f
+    return this
+        .semantics {
+            onLongClick("App actions") {
+                openMenu()
+                true
+            }
+            customActions = buildList {
+                if (slot.index > 0) {
+                    add(CustomAccessibilityAction("Move earlier") {
+                        state.move(slot.index, slot.index - 1)
+                        true
+                    })
+                }
+                if (slot.index < slot.count - 1) {
+                    add(CustomAccessibilityAction("Move later") {
+                        state.move(slot.index, slot.index + 1)
+                        true
+                    })
+                }
+            }
+        }
+        .pointerInput(state, appKey) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    state.start(currentSlot, size)
+                },
+                onDrag = { _, delta -> state.drag(delta, viewConfiguration.touchSlop) },
+                onDragEnd = { if (!state.drop()) openMenu() },
+                onDragCancel = state::cancel,
+            )
+        }
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
 }
 
 @Composable

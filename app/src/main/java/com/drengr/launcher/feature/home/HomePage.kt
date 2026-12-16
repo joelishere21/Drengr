@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -38,6 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,7 +59,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.drengr.launcher.integrations.weather.GoogleWeather
 import com.drengr.launcher.launcher.LauncherNavigator
 import com.drengr.launcher.launcher.LauncherUiState
+import com.drengr.launcher.launcher.LocalAppInteractions
 import com.drengr.launcher.launcher.components.AppItem
+import com.drengr.launcher.launcher.components.ReorderSlot
+import com.drengr.launcher.launcher.components.rememberAppReorderState
 import java.time.format.DateTimeFormatter
 
 private const val FAVORITE_MAX_ROWS = 3
@@ -273,11 +278,12 @@ fun HomePage(
 
 /**
  * Shows as many favorite rows as fit (or [rowLimit] rows inside a scrolling pane); the rest stay
- * reachable on the Applications page. Wider panes get more columns.
+ * reachable on the Applications page. Wider panes get more columns. Hold and drag to rearrange.
  */
 @Composable
 private fun Favorites(favorites: List<AppInfo>, modifier: Modifier = Modifier, rowLimit: Int? = null) {
     val layout = LocalLauncherLayout.current
+    val reorder = rememberAppReorderState(favorites, LocalAppInteractions.current::reorderFavorites)
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val columns = layout.favoriteColumns(maxWidth.value.toInt())
         val available = maxHeight
@@ -293,9 +299,15 @@ private fun Favorites(favorites: List<AppInfo>, modifier: Modifier = Modifier, r
             } else {
                 val rows = rowLimit
                     ?: ((available - 32.dp) / FAVORITE_ROW_HEIGHT).toInt().coerceIn(1, FAVORITE_MAX_ROWS)
-                favorites.take(rows * columns).chunked(columns).forEach { row ->
-                    Row(Modifier.fillMaxWidth()) {
-                        row.forEach { app -> AppItem(app, Modifier.weight(1f)) }
+                val shown = reorder.items.take(rows * columns)
+                val slots = shown.indices.map { ReorderSlot(reorder, it, columns, shown.size) }
+                slots.chunked(columns).forEach { row ->
+                    // The row being dragged from is drawn on top, so its tile can pass over the others.
+                    Row(Modifier.zIndex(if (row.any(reorder::isDragged)) 1f else 0f).fillMaxWidth()) {
+                        row.forEach { slot ->
+                            val app = shown[slot.index]
+                            key(app.key) { AppItem(app, Modifier.weight(1f), slot = slot) }
+                        }
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }

@@ -25,4 +25,9 @@ class ListsTest {
         assertEquals(listOf("plug", "lamp", "strip", "new"), devices.inOrder(listOf("plug", "gone", "lamp")) { it })
         assertEquals(devices, devices.inOrder(emptyList()) { it })
     }
+
+    @Test fun withOrderKeepsUnlistedItemsInPlace() {
+        assertEquals(listOf("c", "gone", "a", "b"), listOf("a", "gone", "b", "c").withOrder(listOf("c", "a", "b")))
+        assertEquals(listOf("b", "a"), listOf("a", "b").withOrder(listOf("new", "b", "a", "b")))
+    }
 }

@@ -145,6 +145,10 @@ class LauncherViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.toggleFavorite(app.key) }
     }
 
+    override fun reorderFavorites(keys: List<String>) {
+        viewModelScope.launch { settingsRepository.reorderFavorites(keys) }
+    }
+
     override fun toggleDock(app: AppInfo) {
         viewModelScope.launch {
             if (!settingsRepository.toggleDock(app.key, storedDock, limit = dockSlots.value)) {

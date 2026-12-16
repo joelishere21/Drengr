@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.drengr.launcher.core.common.withOrder
 import com.drengr.launcher.core.designsystem.AccentColor
 import com.drengr.launcher.core.domain.AppCategory
 import com.drengr.launcher.core.domain.AppLayout
@@ -151,6 +152,11 @@ class SettingsRepository @Inject constructor(
         val list = p[Keys.FAVORITES].decodeList().toMutableList()
         if (!list.remove(key)) list.add(key)
         p[Keys.FAVORITES] = list.encodeList()
+    }
+
+    /** Puts the favorites in [keys] in that order. Others (e.g. uninstalled apps) keep their places. */
+    suspend fun reorderFavorites(keys: List<String>) = store.edit { p ->
+        p[Keys.FAVORITES] = p[Keys.FAVORITES].decodeList().withOrder(keys).encodeList()
     }
 
     /** Adds or removes an app from the dock. Returns false if [limit] apps are already in it. */
